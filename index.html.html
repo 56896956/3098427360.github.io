@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>广西壮族自治区博物馆寻宝记</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif}
+body{
+    background-image: url("background.jpg");
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+    transition: background 0.5s ease; /* 加个过渡效果，切换更丝滑 */
+        }
+.page{
+     width:100%;
+            max-width:900px; /* 电脑端最大宽度 */
+            min-height:100vh;
+            display:flex;
+            flex-direction:column;
+            justify-content:center;
+            align-items:center;
+            padding:20px;
+}
+.hidden{display:none!important}
+h1{
+    margin-bottom: 20px;
+    text-align: center;
+    margin-top: 92px;
+    padding-top: 0px;
+    font-size: 57px;
+    color: #FFFFFF;
+}
+.btn{
+    padding-top: 10px;
+    padding-right: 28px;
+    padding-left: 28px;
+    padding-bottom: 14px;
+    border: none;
+    border-radius: 12px;
+    background: #ff9800;
+    color: #fff;
+    font-size: 36px;
+    margin-top: 237px;
+}
+.board{display:flex;gap:4px;overflow-x:auto;padding:30px;min-width:820px}
+.cell{width:60px;height:60px;border:2px solid #4caf50;border-radius:10px;background:#fff;display:flex;align-items:center;justify-content:center;position:relative}
+.start{background:#d4edda}.end{background:#ffd6d6}.node{background:#fff3cd}
+.player{position:absolute;font-size:30px}
+.dice{font-size:72px;cursor:pointer}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center}
+.box{background:#fff;border-radius:16px;padding:20px;max-width:420px;text-align:center}
+</style>
+</head>
+<body>
+
+<div id="cover" class="page">
+<button class="btn" onclick="startGame()">确定</button>
+</div>
+
+<div id="game" class="page hidden">
+<div class="board" id="board"></div>
+<div class="dice" id="dice">🎲</div>
+<div>当前点数：<span id="diceNum">-</span></div>
+</div>
+
+<div id="end" class="page hidden">
+<h1>寻宝之旅到此结束，感谢体验!</h1>
+<button class="btn" onclick="restartGame()">再玩一次</button>
+</div>
+
+<!-- 改好的弹窗HTML，直接替换 -->
+<div id="modal" class="modal hidden">
+    <div class="box">
+        <!-- 只改了这一行：加了alt属性，修复了style的写法 -->
+        <img id="aicon" width="80" height="80" style="object-fit:contain;display:block;margin:0 auto;" alt="文物图片">
+        <!-- 下面这两行，用你原来的id，不要改！ -->
+      <h2 id="aname"></h2>
+      <p id="adesc"></p><br>
+        <button class="btn" onclick="closeModal()">关闭</button>
+    </div>
+</div>
+<audio id="bgm" src="rankflower.WAV" autoplay loop hidden></audio>
+<script>
+const TOTAL=13;
+const artifacts={
+ 3:{
+        img:"1.jpg",
+        name:"羽纹铜凤灯",
+        desc:'西汉时期文物，灯形仿凤鸟，通体羽纹精细，象征光明与祥瑞，广西博物馆镇馆之宝之一。'
+    },
+    5:{
+        img:"2.jpg",
+        name:"人面纹羊角钮铜钟",
+        desc:'战国至汉代岭南青铜乐器，顶端羊角形钮，正面人面纹神秘威严，奏响骆越古音。'
+    },
+    7:{
+        img:"3.jpg",
+        name:"大铜马",
+        desc:'汉代青铜器，造型雄健，栩栩如生，展现古骆越人马文化及精湛铸造工艺。'
+    },
+    10:{
+        img:"4.jpg",
+        name:"西汉·翔鹭纹铜鼓",
+        desc:'目前所见考古出土文物中最为精美、最为完整的一面铜鼓。其年代准确，是同类铜鼓断定年代的标准器。'
+    }
+};
+
+let pos=0,moving=false,modalOpen=false;
+let triggered=new Set();
+let queue=[];
+
+function buildBoard(){
+ const board=document.getElementById("board");
+ board.innerHTML="";
+ for(let i=0;i<TOTAL;i++){
+   const c=document.createElement("div");
+   c.className="cell";
+   if(i===0){c.classList.add("start");c.textContent="起点";}
+   else if(i===12){c.classList.add("end");c.textContent="终点";}
+   else c.textContent=i;
+   if(artifacts[i]) c.classList.add("node");
+   c.id="c"+i;
+   board.appendChild(c);
+ }
+ renderPlayer();
+}
+
+function renderPlayer(){
+   console.log("renderPlayer 函数被调用了！当前pos值：", pos); // 新增调试
+  document.querySelectorAll(".player").forEach(x=>x.remove());
+  const p=document.createElement("img");
+  p.className="player";
+  p.src="human.png";
+  // 👇 这里是关键！
+  p.style.width = "80px";   // 调整小人宽度，你可以改成100px试试
+  p.style.height = "auto";  // 高度自动，防止变形
+  p.style.border = "none";  // 去掉红框/边框
+  p.style.outline = "none"; // 去掉焦点框
+  p.style.position = "absolute"; // 让小人脱离格子的限制，可以超出
+  p.style.top = "50%";
+  p.style.left = "50%";
+  p.style.transform = "translate(-50%, -50%)"; // 让小人在格子里居中
+  p.style.pointerEvents = "none"; // 防止小人挡住点击事件
+  const parent = document.getElementById("c"+pos);
+  console.log("父元素：", parent); // 看看能不能找到格子
+  // 给格子加上相对定位，作为小人的定位参考
+  parent.style.position = "relative";
+  parent.appendChild(p);
+}
+
+function startGame(){
+ cover.classList.add("hidden");
+ game.classList.remove("hidden");
+}
+
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+
+dice.onclick=async()=>{
+ if(moving||modalOpen) return;
+ moving=true;
+ let step=Math.floor(Math.random()*6)+1;
+ diceNum.textContent=step;
+ let target=Math.min(12,pos+step);
+ queue=[];
+
+ while(pos<target){
+   pos++;
+   if(artifacts[pos]&&!triggered.has(pos)){
+      triggered.add(pos);
+      queue.push(pos);
+   }
+   renderPlayer();
+   await sleep(300);
+ }
+ showNext();
+};
+
+function showNext(){
+  if(queue.length){
+        modalOpen=true;
+        let d=artifacts[queue.shift()];
+        // 只改这一行：把textContent改成src，其他不动！
+        document.getElementById("aicon").src = d.img;
+        // 下面这两行，用你原来的变量名，不要改！
+        aname.textContent=d.name;
+        adesc.textContent=d.desc;
+        modal.classList.remove("hidden");
+        return;
+    }
+    // 下面的代码，和你原来的完全一样，不要动！
+    modalOpen=false;
+    moving=false;
+    if(pos>=12){
+        setTimeout(()=>{
+            game.classList.add("hidden");
+            end.classList.remove("hidden");
+        },300);
+    }
+}
+
+function closeModal(){
+ modal.classList.add("hidden");
+ showNext();
+}
+
+function restartGame(){
+ pos=0;
+ moving=false;
+ modalOpen=false;
+ triggered.clear();
+ queue=[];
+ diceNum.textContent="-";
+ modal.classList.add("hidden");
+ end.classList.add("hidden");
+ game.classList.remove("hidden");
+ buildBoard();
+}
+
+buildBoard();
+</script>
+</body>
+</html>
